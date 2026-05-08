@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org"
+      xmlns:sec="http://www.thymeleaf.org/extras/spring-security">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Chọn Ghế - Smart Cinema</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+    <style>
+        body { background-color:#f5f7fa; font-family:'Segoe UI',Tahoma,Geneva,Verdana,sans-serif; }
+        .navbar { background:linear-gradient(135deg,#667eea,#764ba2); }
+        .navbar .nav-link { color:rgba(255,255,255,.9)!important; }
+        .seat-section { background:#fff; padding:24px; border-radius:12px; box-shadow:0 2px 8px rgba(0,0,0,.1); }
+        .seat { display:inline-flex; align-items:center; justify-content:center;
+                width:38px; height:38px; margin:3px; border-radius:8px; font-size:12px; font-weight:600;
+                border:2px solid #dee2e6; background:#fff; cursor:pointer; transition:all .15s; }
+        .seat.available:hover { background:#667eea; color:#fff; border-color:#667eea; transform:scale(1.1); }
+        .seat.booked { background:#f8d7da; color:#842029; border-color:#f5c2c7; cursor:not-allowed; }
+        .seat.locked { background:#fff3cd; color:#856404; border-color:#ffecb5; cursor:not-allowed; }
+        .seat.selected { background:#667eea; color:#fff; border-color:#5568d3; }
+        .screen { background:linear-gradient(135deg,#343a40,#495057); color:#fff;
+                  padding:10px 60px; border-radius:50px; text-align:center;
+                  margin:20px auto 32px; width:fit-content; letter-spacing:4px; font-size:13px; }
+        .card { border:none; box-shadow:0 2px 8px rgba(0,0,0,.1); border-radius:12px; }
+        .btn-primary { background:linear-gradient(135deg,#667eea,#764ba2); border:none; }
+        .legend-dot { width:20px; height:20px; border-radius:5px; border:2px solid; display:inline-block; }
+    </style>
+</head>
+<body>
+<nav class="navbar navbar-expand-lg navbar-dark">
+    <div class="container-fluid">
+        <a class="navbar-brand fw-bold" href="/movies">🎬 Smart Cinema</a>
+        <div class="collapse navbar-collapse">
+            <ul class="navbar-nav ms-auto">
+                <li class="nav-item"><a class="nav-link" href="/movies">Phim</a></li>
+                <li class="nav-item" sec:authorize="isAuthenticated()">
+                    <a class="nav-link" href="/bookings/my-bookings">Đơn Của Tôi</a>
+                </li>
+                <li class="nav-item" sec:authorize="isAuthenticated()">
+                    <form method="POST" th:action="@{/logout}" class="d-inline">
+                        <button class="btn btn-link nav-link">Đăng Xuất</button>
+                    </form>
+                </li>
+            </ul>
+        </div>
+    </div>
+</nav>
+
+<div class="container py-4">
+    <div th:if="${error}" class="alert alert-danger alert-dismissible fade show">
+        <i class="fas fa-exclamation-circle"></i> <span th:text="${error}"></span>
+        <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+    </div>
+    <div th:if="${isFull}" class="alert alert-warning">
+        <i class="fas fa-exclamation-triangle"></i> Suất chiếu này đã <strong>hết chỗ</strong>.
+    </div>
+
+    <div class="row g-4">
+        <div class="col-lg-8">
+            <div class="seat-section">
+                <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+                    <div>
+                        <h5 class="mb-1 fw-bold" th:text="${showtime.movieTitle}"></h5>
+                        <small class="text-muted"
+                               th:text="${showtime.theaterName + ' | ' + #temporals.format(showtime.startTime,'HH:mm, dd/MM/yyyy')}"></small>
+                    </div>
+                    <div class="text-end">
+                        <span class="badge bg-success fs-6" th:text="${availableCount} + ' ghế trống'"></span>
+                    </div>
+                </div>
+
+                <div class="screen">MÀN HÌNH</div>
+                <div class="text-center" id="seatMap">
+                    <div class="text-muted">
+                        <i class="fas fa-spinner fa-spin fa-2x"></i>
+                        <p class="mt-2">Đang tải sơ đồ ghế...</p>
+                    </div>
+                </div>
+
+                <!-- Legend -->
+                <div class="d-flex gap-3 justify-content-center mt-4 flex-wrap">
+                    <div class="d-flex align-items-center gap-2">
+                        <span class="legend-dot" style="background:#fff;border-color:#dee2e6;"></span>
+                        <small>Còn trống</small>
+                    </div>
+                    <div class="d-flex align-items-center gap-2">
+                        <span class="legend-dot" style="background:#667eea;border-color:#5568d3;"></span>
+                        <small>Đã chọn</small>
+                    </div>
+                    <div class="d-flex align-items-center gap-2">
+                        <span class="legend-dot" style="background:#f8d7da;border-color:#f5c2c7;"></span>
+                        <small>Đã đặt</small>
+                    </div>
+                    <div class="d-flex align-items-center gap-2">
+                        <span class="legend-dot" style="background:#fff3cd;border-color:#ffecb5;"></span>
+                        <small>Đang giữ</small>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-lg-4">
+            <div class="card p-0">
+                <div class="card-header bg-white border-bottom-0 pt-3 px-3">
+                    <h5 class="mb-0 fw-bold">🎟️ Thông Tin Đặt Vé</h5>
+                </div>
+                <div class="card-body">
+                    <div class="mb-3">
+                        <div class="text-muted small mb-1">Ghế đã chọn</div>
+                        <div id="selectedSeatsList" class="fw-bold">
+                            <small class="text-muted">Chưa chọn ghế</small>
+                        </div>
+                    </div>
+                    <hr>
+                    <div class="d-flex justify-content-between mb-2">
+                        <span>Số lượng:</span>
+                        <strong id="seatCount">0</strong>
+                    </div>
+                    <div class="d-flex justify-content-between mb-2">
+                        <span>Giá/vé:</span>
+                        <span th:text="${#numbers.formatDecimal(showtime.price,0,'COMMA',0,'POINT')} + ' ₫'"></span>
+                    </div>
+                    <hr>
+                    <div class="d-flex justify-content-between mb-3 fs-5">
+                        <strong>Tổng cộng:</strong>
+                        <strong class="text-primary" id="totalPrice">0 ₫</strong>
+                    </div>
+
+                    <form id="bookingForm" method="post" th:action="@{/bookings/create}">
+                        <input type="hidden" name="showtimeId" th:value="${showtime.id}">
+                        <div id="seatIdsContainer"></div>
+                        <button type="submit" class="btn btn-primary w-100" id="bookBtn"
+                                th:disabled="${isFull}" disabled>
+                            <i class="fas fa-credit-card"></i> Tiếp Tục Thanh Toán
+                        </button>
+                    </form>
+                    <div th:if="${isFull}" class="alert alert-danger mt-2 mb-0 py-2 text-center small">
+                        <i class="fas fa-times-circle"></i> Hết vé
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script th:inline="javascript">
+    const price = /*[[${showtime.price}]]*/ 0;
+    const showtimeId = /*[[${showtime.id}]]*/ 0;
+    const isFull = /*[[${isFull}]]*/ false;
+    const seatLookup = new Map();
+    let selectedSeats = [];
+
+    fetch(`/api/seats/${showtimeId}`)
+        .then(res => res.json())
+        .then(seats => {
+            seats.forEach(seat => seatLookup.set(seat.id, seat));
+            renderSeats(seats);
+        })
+        .catch(() => {
+            document.getElementById('seatMap').innerHTML =
+                '<div class="alert alert-danger">Không thể tải sơ đồ ghế.</div>';
+        });
+
+    function renderSeats(seats) {
+        const seatMap = document.getElementById('seatMap');
+        if (!seats || seats.length === 0) {
+            seatMap.innerHTML = '<div class="alert alert-warning">Chưa có ghế nào.</div>';
+            return;
+        }
+        const rows = Math.max(...seats.map(s => s.rowNumber));
+        let html = '';
+        for (let row = 1; row <= rows; row++) {
+            const rowLabel = String.fromCharCode(64 + row);
+            html += `<div class="mb-2 d-flex align-items-center justify-content-center gap-1">
+                <strong style="width:22px;text-align:right;font-size:13px;color:#666;">${rowLabel}</strong>`;
+            seats.filter(s => s.rowNumber === row)
+                 .sort((a, b) => a.seatNumber - b.seatNumber)
+                 .forEach(seat => {
+                const cls = seat.status === 'AVAILABLE' ? 'available' :
+                           (seat.status === 'LOCKED' ? 'locked' : 'booked');
+                const disabled = seat.status !== 'AVAILABLE' || isFull;
+                html += `<button type="button" class="seat ${cls}" id="seat-${seat.id}"
+                         data-id="${seat.id}" ${disabled ? 'disabled' : ''}
+                         title="${rowLabel}${seat.seatNumber}">${seat.seatNumber}</button>`;
+            });
+            html += '</div>';
+        }
+        seatMap.innerHTML = html;
+
+        seats.filter(s => s.status === 'AVAILABLE' && !isFull).forEach(seat => {
+            const btn = document.getElementById(`seat-${seat.id}`);
+            if (btn) btn.addEventListener('click', () => toggleSeat(seat.id));
+        });
+    }
+
+    function toggleSeat(seatId) {
+        const btn = document.getElementById(`seat-${seatId}`);
+        if (selectedSeats.includes(seatId)) {
+            selectedSeats = selectedSeats.filter(id => id !== seatId);
+            btn.classList.remove('selected');
+        } else {
+            selectedSeats.push(seatId);
+            btn.classList.add('selected');
+        }
+        updateUI();
+    }
+
+    function updateUI() {
+        const count = selectedSeats.length;
+        document.getElementById('seatCount').textContent = count;
+        document.getElementById('totalPrice').textContent =
+            new Intl.NumberFormat('vi-VN').format(count * price) + ' ₫';
+
+        const labels = selectedSeats
+            .map(id => seatLookup.get(id))
+            .filter(Boolean)
+            .sort((a, b) => (a.rowNumber - b.rowNumber) || (a.seatNumber - b.seatNumber))
+            .map(s => `${String.fromCharCode(64 + s.rowNumber)}${s.seatNumber}`);
+
+        document.getElementById('selectedSeatsList').innerHTML = labels.length
+            ? labels.map(l => `<span class="badge bg-primary me-1">${l}</span>`).join('')
+            : '<small class="text-muted">Chưa chọn ghế</small>';
+
+        document.getElementById('seatIdsContainer').innerHTML =
+            selectedSeats.map(id => `<input type="hidden" name="seatIds" value="${id}">`).join('');
+        document.getElementById('bookBtn').disabled = count === 0 || isFull;
+    }
+</script>
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/js/bootstrap.bundle.min.js"></script>
+</body>
+</html>
